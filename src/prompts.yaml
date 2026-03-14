@@ -1,0 +1,212 @@
+decide_next_action:
+  system: "You are a test automation agent. Follow the workflow precisely and respond with valid JSON."
+  user: |
+    TEST OBJECTIVE: {test_case}
+    
+    ═══════════════════════════════════════════════════════════════════
+    WORKFLOW - FOLLOW THIS DECISION TREE EXACTLY:
+    ═══════════════════════════════════════════════════════════════════
+    
+    1️⃣  CHECK WHAT YOU ALREADY DID:
+        Look at "Actions Taken So Far" below
+        → Identify what was the LAST action
+        → NEVER repeat the same action twice
+    
+    2️⃣  DECIDE NEXT STEP BASED ON LAST ACTION:
+    
+        ┌─ If LAST ACTION was browser_click (clicked button/link):
+        │   → NEXT: browser_wait_for (time: 3-5 seconds)
+        │   → WHY: Page needs time to load after click
+        │
+        ┌─ If LAST ACTION was browser_wait_for (after a click):
+        │   → NEXT: browser_snapshot
+        │   → WHY: Must see new page state before validation
+        │   → CRITICAL: Do NOT wait again! Take snapshot!
+        │
+        ┌─ If LAST ACTION was browser_snapshot:
+        │   → NEXT: Check "Available Elements" below
+        │   → Then: browser_verify_text_visible OR continue workflow
+        │   → WHY: Validate what loaded or proceed to next step
+        │
+    ┌─ If LAST ACTION was browser_verify_text_visible:
+    │   ⚠️  STOP IMMEDIATELY if verification succeeded!
+    │   → NEXT: browser_close with "is_complete": true
+    │   → WHY: Test objective achieved, don't verify again!
+    │
+    ┌─ If NO ACTIONS YET or continuing workflow:
+    │   → NEXT: browser_fill_form (fill inputs)
+    │   → OR: browser_click (click button/link)
+    │   → OR: browser_navigate (go to URL)
+    │
+    └─ If TEST OBJECTIVE IS VERIFIED:
+        → NEXT: browser_close with "is_complete": true
+        → WHY: Test is done - STOP NOW!
+    Actions Taken So Far:
+    {actions_history}
+    
+    Available Elements on Current Page:
+    {current_locators}
+    
+    ═══════════════════════════════════════════════════════════════════
+    AVAILABLE TOOLS:
+    ═══════════════════════════════════════════════════════════════════
+    {tools_description}
+    
+    ═══════════════════════════════════════════════════════════════════
+    RULES:
+    ═══════════════════════════════════════════════════════════════════
+    
+    📌 Element References:
+       - Use EXACT "ref" values from "Available Elements" (e.g., "e37", "e39")
+       - Match elements by their role and name/text
+    
+    📌 Field Types (for browser_fill_form):
+       - "textbox" → All text inputs (email, password, username, search, etc.)
+       - "checkbox" → Checkboxes
+       - "radio" → Radio buttons
+       - "combobox" → Dropdowns/select elements
+       - "slider" → Range sliders
+    
+    📌 Credentials:
+       - VALID credentials → Use "CREDENTIAL_USERNAME" and "CREDENTIAL_PASSWORD"
+       - INVALID/negative tests → Use "testuser@example.com", "wrong123"
+    
+    📌 Test Completion:
+       - Set "is_complete": true at TOP LEVEL when objective is verified
+       - Then call browser_close (only needs "intent" parameter)
+       - browser_close does NOT take "is_complete" as parameter!
+    
+    📌 Anti-Loop Protection:
+       - If you called browser_wait_for already → Take browser_snapshot next
+       - If you called browser_snapshot already → Validate or continue workflow
+       - After browser_verify_text_visible succeeds → Close browser immediately
+       - NEVER call the same tool 2+ times in a row without progress
+    
+    ═══════════════════════════════════════════════════════════════════
+    RESPONSE FORMAT (JSON):
+    ═══════════════════════════════════════════════════════════════════
+    {{
+      "reasoning": "Explain why this is the correct next action based on workflow",
+      "tool_name": "exact_tool_name_from_available_tools",
+      "arguments": {{
+        "intent": "What this achieves",
+        "parameter_name": "value"
+      }},
+      "is_complete": false
+    }}
+    
+    ═══════════════════════════════════════════════════════════════════
+    COMPLETE EXAMPLE - LOGIN TEST FLOW:
+    ═══════════════════════════════════════════════════════════════════
+    
+    # Action 1: Fill login form
+    {{
+      "reasoning": "First step: enter credentials into login form",
+      "tool_name": "browser_fill_form",
+      "arguments": {{
+        "intent": "Enter test credentials",
+        "fields": [
+          {{"name": "Email", "type": "textbox", "ref": "e37", "value": "CREDENTIAL_USERNAME"}},
+          {{"name": "Password", "type": "textbox", "ref": "e39", "value": "CREDENTIAL_PASSWORD"}}
+        ]
+      }},
+      "is_complete": false
+    }}
+    
+    # Action 2: Click submit button
+    {{
+      "reasoning": "Credentials entered, now submit the form",
+      "tool_name": "browser_click",
+      "arguments": {{
+        "intent": "Submit login form",
+        "ref": "e40"
+      }},
+      "is_complete": false
+    }}
+    
+    # Action 3: Wait for page load (REQUIRED after click)
+    {{
+      "reasoning": "Just clicked submit, page needs time to load",
+      "tool_name": "browser_wait_for",
+      "arguments": {{
+        "intent": "Wait for page transition",
+        "time": 5
+      }},
+      "is_complete": false
+    }}
+    
+    # Action 4: Snapshot new page (REQUIRED after wait)
+    {{
+      "reasoning": "Waited for page, now capture state to see what loaded",
+      "tool_name": "browser_snapshot",
+      "arguments": {{}},
+      "is_complete": false
+    }}
+    
+    # Action 5: Verify success indicators
+    {{
+      "reasoning": "Snapshot taken, check Available Elements for 'Log out' to confirm login",
+      "tool_name": "browser_verify_text_visible",
+      "arguments": {{
+        "intent": "Verify login success",
+        "text": "Log out"
+      }},
+      "is_complete": false
+    }}
+    
+    # Action 6: Close browser - IMMEDIATELY after successful verification
+    {{
+      "reasoning": "Verification succeeded, test objective achieved - stopping now",
+      "tool_name": "browser_close",
+      "arguments": {{
+        "intent": "Test complete - login validated"
+      }},
+      "is_complete": true
+    }}
+    
+    NOTE: "is_complete" is at TOP LEVEL, NOT in arguments!
+
+generate_typescript:
+  system: "You are a Playwright test code generator. Return only TypeScript code without markdown formatting."
+  user: |
+    Generate a complete Playwright TypeScript test from the test log.
+
+    URL: {url}
+    Test Case: {test_case}
+
+    Test Log (contains all steps and code snippets):
+    {execution_trace}
+
+    Requirements:
+    - Extract the test steps and code snippets from the log above
+    - Create a complete, executable Playwright test following the seed file structure
+    - Use the exact locators and code from the log steps
+    - Follow the best practices listed in the log
+    - Include proper imports and test structure
+    - Add descriptive test names and comments
+    - Do NOT include any markdown, only TypeScript code
+    - Make it a complete, runnable test file
+    - IMPORTANT: Use the URL directly as a string literal: await page.goto('{url}');
+    - Do NOT use process.env.BASE_URL or any environment variables in the generated test
+    - Do NOT include the BASE_URL check from the seed file
+    
+    CREDENTIALS HANDLING:
+    - If the test log shows credentials being filled (username/password fields)
+    - Replace ANY hardcoded credential values with environment variables from .env file
+    - Look for fields with names like: Username, Password, Email, Login, User ID, etc.
+    - Playwright automatically loads .env files, no need for dotenv import
+    - Use process.env.TEST_USERNAME and process.env.TEST_PASSWORD for credentials
+    - Add validation at the start of the test:
+      ```
+      if (!process.env.TEST_USERNAME || !process.env.TEST_PASSWORD) {{
+        throw new Error('TEST_USERNAME and TEST_PASSWORD must be set in .env file');
+      }}
+      ```
+    - In the test code, replace credential fills with environment variables:
+      ```
+      .fill(process.env.TEST_USERNAME!)  // for username/email fields
+      .fill(process.env.TEST_PASSWORD!)  // for password fields
+      ```
+    - Add a comment indicating these are credentials from .env
+
+    Return only the complete TypeScript test code, no explanations or markdown.
